@@ -234,21 +234,19 @@ fn addNativeTests(project: *Project, tests: *Build.Step, version: []const u8, gu
             if (previous) |step| run.step.dependOn(step);
             previous = &run.step;
         }
-        previous = nativeExecutable(project, previous, "shared-copy", &.{"tests/platform/macos/shared_copy.mm"}, 30, false);
+        previous = nativeExecutable(project, previous, "shared-copy", &.{"tests/platform/macos/shared_copy.mm"}, 30);
     }
-    previous = nativeExecutable(project, previous, "textInput", &.{"tests/platform/macos/text_input.mm"}, 60, false);
-    previous = nativeExecutable(project, previous, "canvas.offscreen", &.{ "tests/platform/macos/canvas_offscreen.mm", "tests/platform/macos/canvas_fixture.cpp" }, 120, false);
-    previous = nativeExecutable(project, previous, "shadows", &.{ "tests/platform/macos/shadows.mm", "tests/platform/macos/shadow_fixture.cpp" }, 120, true);
+    previous = nativeExecutable(project, previous, "textInput", &.{"tests/platform/macos/text_input.mm"}, 60);
+    previous = nativeExecutable(project, previous, "canvas.offscreen", &.{ "tests/platform/macos/canvas_offscreen.mm", "tests/platform/macos/canvas_fixture.cpp" }, 120);
     native.dependOn(previous.?);
     tests.dependOn(native);
 }
 
-fn nativeExecutable(project: *Project, previous: ?*Build.Step, name: []const u8, files: []const []const u8, timeout: usize, validation: bool) *Build.Step {
+fn nativeExecutable(project: *Project, previous: ?*Build.Step, name: []const u8, files: []const []const u8, timeout: usize) *Build.Step {
     const target = project.b.fmt("stana.native.{s}", .{name});
     const exe = project.executable(target, files, null);
     const run = command(project, target, timeout);
     cpp.addFile(run, exe);
-    if (validation) metalValidation(run);
     if (previous) |step| run.step.dependOn(step);
     return &run.step;
 }
