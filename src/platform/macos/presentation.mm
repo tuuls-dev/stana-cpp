@@ -921,7 +921,13 @@ void render(const std::shared_ptr<WindowState> &state) {
 				current->attachmentGeneration == attachment && current->active &&
 				current->active->attempt.sequence == attempt.sequence) {
 				if (tile == proofTile) {
-					current->active->proofPresentedTime = displayTimestamp(*current, timestamp);
+					const double evidence = displayTimestamp(*current, timestamp);
+					// A later zero timestamp must not erase host-clock proof already recorded
+					// for a visible Paravirtual present.
+					if (evidence > 0 || !current->active->proofPresentedTime ||
+						!(*current->active->proofPresentedTime > 0)) {
+						current->active->proofPresentedTime = evidence;
+					}
 				}
 				finishEvidence(current, attempt);
 			}
