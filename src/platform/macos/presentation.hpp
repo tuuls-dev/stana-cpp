@@ -53,8 +53,8 @@ struct WindowState {
 	std::uint64_t offscreenGeneration = 0;
 	CALayer *layer = nil;
 	CALayer *hostLayer = nil;	   ///< Stable view layer. Tile roots are its sublayers.
-	CALayer *fallbackLayer = nil; ///< Last displayed root, above the replacement until handoff.
-	bool contentPresented = false;
+	CALayer *fallbackLayer = nil;  ///< Last confirmed root, above the replacement until handoff.
+	bool contentPresented = false; ///< True only after the current root has confirmed display.
 	bool preserveGridResources = false;
 	std::uint64_t surfaceInstallGeneration = 0;
 	std::chrono::milliseconds presentDelay{};

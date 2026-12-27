@@ -93,8 +93,8 @@ auto fallbackCoversContent(const std::string &title) -> bool {
 
 auto replacementBackgroundReady(const std::string &title) -> bool {
 	const auto &state = *requireView(title)->state_;
-	return state.hostLayer != nil && state.hostLayer.backgroundColor != nil &&
-		state.layer != nil && state.layer.backgroundColor != nil;
+	return state.hostLayer != nil && state.hostLayer.backgroundColor != nil && state.layer != nil &&
+		state.layer.backgroundColor != nil;
 }
 
 auto retainedHostLayers(const std::string &title) -> std::size_t {
@@ -112,10 +112,13 @@ auto compositorResizeInvalidations(const std::string &title) -> std::uint64_t {
 
 void staleBackingScale(const std::string &title) {
 	STANAView *const view = requireView(title);
-	if (view.window == nil) {
-		throw std::runtime_error("Fixture window has no screen scale");
+	if (view.window == nil || view->state_->layer == nil) {
+		throw std::runtime_error("Fixture window has no installed surface scale");
 	}
-	view->state_->scale = view.window.backingScaleFactor + 1.0;
+	const double stale = view.window.backingScaleFactor + 1.0;
+	// The handler compares the window scale to the installed root, not state_->scale.
+	view->state_->layer.contentsScale = stale;
+	view->state_->scale = stale;
 	[view viewDidChangeBackingProperties];
 }
 
@@ -159,14 +162,14 @@ void clickContent(const std::string &title, double x, double y) {
 	const NSPoint location = [view convertPoint:NSMakePoint(x, y) toView:nil];
 	auto event = [&](NSEventType type) -> NSEvent * {
 		return [NSEvent mouseEventWithType:type
-								   location:location
-							  modifierFlags:0
-								  timestamp:NSProcessInfo.processInfo.systemUptime
-							   windowNumber:window.windowNumber
-									context:nil
-								eventNumber:0
-								 clickCount:1
-								   pressure:1];
+								  location:location
+							 modifierFlags:0
+								 timestamp:NSProcessInfo.processInfo.systemUptime
+							  windowNumber:window.windowNumber
+								   context:nil
+							   eventNumber:0
+								clickCount:1
+								  pressure:1];
 	};
 	NSEvent *const down = event(NSEventTypeLeftMouseDown);
 	NSEvent *const up = event(NSEventTypeLeftMouseUp);

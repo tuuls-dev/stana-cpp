@@ -400,7 +400,8 @@ void Compositor::invalidateForResize(std::uint64_t epoch) {
 	cpuCache_.clear();
 	symbolCache_.clear();
 	shadows_.reset();
-	// In-flight compilation observes the epoch and releases compilerActive_.
+	// In-flight compilation observes the epoch, drops the abandoned request, and
+	// releases compilerActive_ so a retained pipeline cannot block a newer shader.
 	// Program instances and builtin pipelines remain valid across a size change.
 	++resizeInvalidations_;
 }
@@ -472,7 +473,7 @@ void Compositor::compile(
 						owner->compilerActive_ = false;
 						owner->compilingEpoch_ = 0;
 						const auto found = owner->instances_.find(key);
-						if (found != owner->instances_.end() && !found->second.pipeline &&
+						if (found != owner->instances_.end() &&
 							found->second.requestedVersion == program->version) {
 							found->second.requestedVersion = 0;
 						}

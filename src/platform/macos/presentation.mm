@@ -1,6 +1,7 @@
 #include "presentation.hpp"
 #include "../../diagnostics/log.hpp"
 #import <QuartzCore/CATransaction.h>
+#import <QuartzCore/QuartzCore.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -35,6 +36,24 @@ void advance(std::uint64_t &identity) {
 	NSWindow *const window = state.view.window;
 	return window != nil && window.isVisible &&
 		(window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+}
+
+[[nodiscard]] auto paravirtualDisplay(const WindowState &state) -> bool {
+	return state.device != nil &&
+		[state.device.name localizedCaseInsensitiveContainsString:@"Paravirtual"];
+}
+
+/// @brief Paravirtual Mac displays composite drawables with presentedTime 0 and may omit later
+/// presented handlers. Visible presents still use the host clock as display evidence.
+[[nodiscard]] auto displayTimestamp(const WindowState &state, double presentedTime) -> double {
+	if (presentedTime > 0) {
+		return presentedTime;
+	}
+	if (std::isfinite(presentedTime) && visible(state) && paravirtualDisplay(state)) {
+		const double hostTime = CACurrentMediaTime();
+		return hostTime > 0 ? hostTime : presentedTime;
+	}
+	return presentedTime;
 }
 
 void fail(const std::shared_ptr<WindowState> &state, const std::string &message) {
@@ -313,7 +332,7 @@ void noteLiveResizeBody(const std::shared_ptr<WindowState> &state) {
 	const auto phase = state->scheduler.phase();
 	if (gridMatchesView(*state, size, scale) &&
 		(phase == FramePhase::idle || phase == FramePhase::occluded ||
-		 phase == FramePhase::awaitingEvidence || phase == FramePhase::building)) {
+			phase == FramePhase::awaitingEvidence || phase == FramePhase::building)) {
 		// A build already admitted for this grid must reach submission. Resizing the host
 		// here reenters setFrameSize and would drop that build.
 		if (phase != FramePhase::building) {
@@ -332,8 +351,8 @@ void noteLiveResizeBody(const std::shared_ptr<WindowState> &state) {
 	const auto token = state->surfaceInstallGeneration;
 	const auto weak = std::weak_ptr{state};
 	dispatch_async(dispatch_get_main_queue(), ^{
-	  if (const auto current = weak.lock(); current && !current->isClosed &&
-		  current->surfaceInstallGeneration == token) {
+	  if (const auto current = weak.lock();
+		  current && !current->isClosed && current->surfaceInstallGeneration == token) {
 		  try {
 			  finishCoalescedInstall(current);
 		  } catch (const std::exception &error) {
@@ -497,6 +516,17 @@ void confirmed(const std::shared_ptr<WindowState> &state, FrameIdentity attempt)
 	state->offscreenRecoveryUsed = false;
 	state->pendingPacket.reset();
 	state->preparingScene.reset();
+	// Scheduled present is not display proof. Keep the last confirmed root until
+	// GPU completion and a real presentation timestamp both land.
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+	if (state->fallbackLayer != nil) {
+		[state->fallbackLayer removeFromSuperlayer];
+		state->fallbackLayer = nil;
+	}
+	state->contentPresented = true;
+	[CATransaction commit];
+	[CATransaction flush];
 	state->confirmedRevision = attempt.sceneRevision;
 	state->active.reset();
 	advance(state->timerGeneration);
@@ -569,11 +599,6 @@ void issueScheduledPresent(
 ) {
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
-	if (state->fallbackLayer != nil) {
-		[state->fallbackLayer removeFromSuperlayer];
-		state->fallbackLayer = nil;
-	}
-	state->contentPresented = true;
 	for (NSUInteger index = 0; index < drawables.count; ++index) {
 		[[drawables objectAtIndex:index] present];
 	}
@@ -582,6 +607,10 @@ void issueScheduledPresent(
 	state->work.presentedTiles += presentedCount;
 	if (state->active && state->active->attempt.sequence == attempt.sequence) {
 		state->active->scheduledPresentationIssued = true;
+		if (paravirtualDisplay(*state) && visible(*state) &&
+			(!state->active->proofPresentedTime || !(*state->active->proofPresentedTime > 0))) {
+			state->active->proofPresentedTime = displayTimestamp(*state, 0);
+		}
 		finishEvidence(state, attempt);
 	}
 }
@@ -892,7 +921,7 @@ void render(const std::shared_ptr<WindowState> &state) {
 				current->attachmentGeneration == attachment && current->active &&
 				current->active->attempt.sequence == attempt.sequence) {
 				if (tile == proofTile) {
-					current->active->proofPresentedTime = timestamp;
+					current->active->proofPresentedTime = displayTimestamp(*current, timestamp);
 				}
 				finishEvidence(current, attempt);
 			}
@@ -1034,10 +1063,7 @@ void noteLiveResize(const std::shared_ptr<WindowState> &state) {
 	noteLiveResizeBody(state);
 }
 
-void setPresentDelay(
-	const std::shared_ptr<WindowState> &state,
-	std::chrono::milliseconds delay
-) {
+void setPresentDelay(const std::shared_ptr<WindowState> &state, std::chrono::milliseconds delay) {
 	if (delay.count() < 0) {
 		throw std::invalid_argument("Presentation delay cannot be negative");
 	}

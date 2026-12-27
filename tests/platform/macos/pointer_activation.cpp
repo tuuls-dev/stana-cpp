@@ -1,3 +1,4 @@
+#include "../../../src/platform/native_contracts.hpp"
 #include "window_fixture.hpp"
 #include <chrono>
 #include <exception>
@@ -87,23 +88,22 @@ struct Scenario : std::enable_shared_from_this<Scenario> {
 			.document = scenario->document,
 			.parent = scenario->document->root()
 		};
-		const stana::Frame fill{
-			.width = stana::Length::fill(),
-			.height = stana::Length::fill()
-		};
+		const stana::Frame fill{.width = stana::Length::fill(), .height = stana::Length::fill()};
 		static_cast<void>(stana::ui::mount(
 			stana::ui::VStack{
 				.layout = {.frame = fill},
-				.children = stana::ui::children(stana::ui::Button{
-					.text = "Increment",
-					.layout = {.frame = fill},
-					.events = {stana::ui::on(
-						stana::ui::Event::click,
-						[count] -> void {
-							++count;
-						}
-					)}
-				})
+				.children = stana::ui::children(
+					stana::ui::Button{
+						.text = "Increment",
+						.layout = {.frame = fill},
+						.events = {stana::ui::on(
+							stana::ui::Event::click,
+							[count] -> void {
+								++count;
+							}
+						)}
+					}
+				)
 			},
 			context
 		));
@@ -113,8 +113,7 @@ struct Scenario : std::enable_shared_from_this<Scenario> {
 	sessions.front() = {
 		.id = stana::application::WindowId::create(),
 		.options =
-			{.contentSize =
-					stana::Size{.width = stana::Points{240}, .height = stana::Points{160}},
+			{.contentSize = stana::Size{.width = stana::Points{240}, .height = stana::Points{160}},
 				.title = windowTitle},
 		.document = scenario->document
 	};

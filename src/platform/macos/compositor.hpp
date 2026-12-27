@@ -126,10 +126,13 @@ class Compositor : public std::enable_shared_from_this<Compositor> {
 	/// @brief Drops size-sensitive prepared output after a compatible resize.
 	/// Builtin pipelines and compatible program instances stay mounted.
 	void invalidateForResize(std::uint64_t epoch);
+
 	[[nodiscard]] auto resizeInvalidations() const noexcept -> std::uint64_t {
 		return resizeInvalidations_;
 	}
+
 	[[nodiscard]] auto fullResets() const noexcept -> std::uint64_t { return fullResets_; }
+
 	void close();
 	void display(
 		id<MTLCommandBuffer>,

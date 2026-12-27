@@ -1,3 +1,4 @@
+#include "../../../src/platform/native_contracts.hpp"
 #include "window_fixture.hpp"
 #include <chrono>
 #include <cmath>
