@@ -1,4 +1,5 @@
 #include "shadow_fixture.hpp"
+#include "../../../src/gpu/color.hpp"
 #include <array>
 #include <bit>
 #include <cstdint>

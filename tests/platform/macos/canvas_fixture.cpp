@@ -1,4 +1,5 @@
 #include "canvas_fixture.hpp"
+#include "../../../src/gpu/color.hpp"
 #include "../../../src/gpu/limits.hpp"
 #include <array>
 #include <bit>
