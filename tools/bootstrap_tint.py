@@ -34,7 +34,7 @@ DEPENDENCIES = (
      "4a6bd27850326ae8828a047f5ee268358741898f42a950149f0f1aa9f80f8546", ""),
     ("abseil", "34ede0d51ae535e13886d04e7bbb557fe34acdd5",
      "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+archive/34ede0d51ae535e13886d04e7bbb557fe34acdd5.tar.gz",
-     "a1f6c1f4278a939be5e07274d3cb587d495af6b70f1613b50a8afd0dd205c43f", "third_party/abseil-cpp"),
+     "82da0e36a48216eef6a6619c11f8d94c70aec4182592cc10d7b490ab4d2c547b", "third_party/abseil-cpp"),
     ("spirv-headers", "71747ddd16f20e9b379ce293dba2954931d3b3c1",
      "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/71747ddd16f20e9b379ce293dba2954931d3b3c1",
      "5545e25a5784dbd6417dab6b1f38a1012fbe17199b708fb1491ba773824c4cd4", "third_party/spirv-headers/src"),
