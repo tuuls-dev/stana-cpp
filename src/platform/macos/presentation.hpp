@@ -30,7 +30,8 @@ struct ActiveBatch {
 		submittedTiles; ///< Complete copy/present set, not a claim of per-tile display proof.
 	double headroom = 1;
 	TileId proofTile{}; ///< User-approved transaction anchor: first actual submitted tile.
-	bool scheduledPresentationIssued = false;
+	bool scheduledPresentationIssued =
+		false; ///< True after drawables are presented (from the GPU completion path).
 	std::optional<double>
 		proofPresentedTime{}; ///< First proof-tile callback; 0 is unknown, not display.
 };

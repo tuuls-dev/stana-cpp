@@ -516,8 +516,8 @@ void confirmed(const std::shared_ptr<WindowState> &state, FrameIdentity attempt)
 	state->offscreenRecoveryUsed = false;
 	state->pendingPacket.reset();
 	state->preparingScene.reset();
-	// Scheduled present is not display proof. Keep the last confirmed root until
-	// GPU completion and a real presentation timestamp both land.
+	// Drawable present alone is not display proof for the scheduler. Keep the last
+	// confirmed root until GPU completion and a real presentation timestamp both land.
 	[CATransaction begin];
 	[CATransaction setDisableActions:YES];
 	if (state->fallbackLayer != nil) {
@@ -591,7 +591,11 @@ void finishEvidence(const std::shared_ptr<WindowState> &state, FrameIdentity att
 	static_cast<void>(retryUnknownPresentation(state, attempt));
 }
 
-void issueScheduledPresent(
+/// @brief Presents drawables after the command buffer has been scheduled.
+/// Call from the GPU completion path so pixels and input unlock land together.
+/// Presenting from the scheduled handler alone showed a complete frame while
+/// `allowsPointer` and presentation geometry still waited on GPU completion.
+void issueDrawablePresent(
 	const std::shared_ptr<WindowState> &state,
 	FrameIdentity attempt,
 	NSMutableArray<id<CAMetalDrawable>> *drawables,
@@ -934,32 +938,6 @@ void render(const std::shared_ptr<WindowState> &state) {
 		  });
 		}];
 	}
-	[buffer addScheduledHandler:^(id<MTLCommandBuffer> scheduled) {
-	  static_cast<void>(scheduled);
-	  auto present = ^{
-		@autoreleasepool {
-			if (const auto current = weak.lock(); current && !current->isClosed &&
-				current->presentationEpoch == attempt.epoch && current->surfaceEpoch == surface &&
-				current->attachmentGeneration == attachment &&
-				current->scheduler.matches(attempt)) {
-				issueScheduledPresent(current, attempt, drawables, presentedCount);
-			}
-			[drawables removeAllObjects];
-		}
-	  };
-	  const auto deliver = [present]() -> void {
-		  if ([NSThread isMainThread]) {
-			  present();
-		  } else {
-			  dispatch_async(dispatch_get_main_queue(), present);
-		  }
-	  };
-	  if (scheduledDelay.count() > 0) {
-		  postAfter(scheduledDelay, deliver);
-	  } else {
-		  deliver();
-	  }
-	}];
 	[buffer addCompletedHandler:^(id<MTLCommandBuffer> completed) {
 	  const bool success = completed.status == MTLCommandBufferStatusCompleted;
 	  // No owner -> command-buffer -> completion-handler -> owner cycle. Source
@@ -977,11 +955,19 @@ void render(const std::shared_ptr<WindowState> &state) {
 		  });
 	  }
 	  dispatch_async(dispatch_get_main_queue(), ^{
-		if (const auto current = weak.lock(); current && !current->isClosed) {
-			const auto before = current->scheduler.phase();
-			const auto action = current->scheduler.gpuFinished(attempt, success, now());
-			if (current->presentationEpoch == attempt.epoch && current->surfaceEpoch == surface &&
-				current->attachmentGeneration == attachment) {
+		const auto current = weak.lock();
+		if (!current || current->isClosed) {
+			[drawables removeAllObjects];
+			return;
+		}
+		const auto before = current->scheduler.phase();
+		const auto action = current->scheduler.gpuFinished(attempt, success, now());
+		const bool sameAttachment = current->presentationEpoch == attempt.epoch &&
+			current->surfaceEpoch == surface && current->attachmentGeneration == attachment &&
+			current->scheduler.matches(attempt);
+		if (!success || !sameAttachment) {
+			[drawables removeAllObjects];
+			if (sameAttachment) {
 				if (current->callbacks.gpuCompleted(attempt, success)) {
 					confirmed(current, attempt);
 				} else if (retryUnknownPresentation(current, attempt)) {
@@ -989,6 +975,37 @@ void render(const std::shared_ptr<WindowState> &state) {
 				}
 			}
 			processTransition(current, before, action);
+			return;
+		}
+		auto presentAndConfirm = ^{
+		  @autoreleasepool {
+			  if (const auto owner = weak.lock(); owner && !owner->isClosed &&
+				  owner->presentationEpoch == attempt.epoch && owner->surfaceEpoch == surface &&
+				  owner->attachmentGeneration == attachment && owner->scheduler.matches(attempt)) {
+				  // presentsWithTransaction only requires present after schedule.
+				  // Deferring until GPU completion keeps on-screen pixels aligned with
+				  // confirmedRevision so a painted button cannot swallow dead clicks.
+				  if (drawables.count > 0) {
+					  issueDrawablePresent(owner, attempt, drawables, presentedCount);
+				  }
+				  [drawables removeAllObjects];
+				  if (owner->callbacks.gpuCompleted(attempt, true)) {
+					  confirmed(owner, attempt);
+				  } else if (retryUnknownPresentation(owner, attempt)) {
+					  return;
+				  }
+				  processTransition(owner, before, action);
+			  } else {
+				  [drawables removeAllObjects];
+			  }
+		  }
+		};
+		// Hold the first on-screen present so continuity fixtures can observe the
+		// fallback root. Delay starts after GPU completion, when present is legal.
+		if (scheduledDelay.count() > 0) {
+			postAfter(scheduledDelay, presentAndConfirm);
+		} else {
+			presentAndConfirm();
 		}
 	  });
 	}];

@@ -32,6 +32,8 @@ void require(bool condition, const std::string &message) {
 }
 
 /// @brief A settled window must accept a click. A gated surface still shows the button.
+/// Present is issued from the GPU completion path so the first painted frame cannot
+/// outrun confirmedRevision and drop clicks that land on a visible Increment control.
 struct Scenario : std::enable_shared_from_this<Scenario> {
 	std::shared_ptr<stana::document::detail::Document> document;
 	stana::reactive::Signal<int> count{0};
